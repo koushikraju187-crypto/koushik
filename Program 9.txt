@@ -1,0 +1,133 @@
+IN Anaconda Promat 
+
+# Step 1: Install required libraries
+# conda activate nlp_env
+# pip install langchain langchain-core langchain-community langchain-cohere pydantic wikipedia-api
+
+IN Juputer_notebook
+
+# Step 2: Imports
+from langchain_cohere import ChatCohere
+from langchain_core.prompts import PromptTemplate
+from langchain_core.output_parsers import StrOutputParser
+from pydantic import BaseModel
+import wikipediaapi
+
+# Step 3: Pydantic schema
+class InstitutionDetails(BaseModel):
+    founder: str
+    founded: str
+    branches: str
+    employees: str
+    summary: str
+
+# Step 4: Wikipedia function
+def fetch_wikipedia_summary(institution_name):
+    wiki_wiki = wikipediaapi.Wikipedia(
+        language='en',
+        user_agent="InstitutionInfoBot/1.0 (contact: youremail@example.com)"
+    )
+    page = wiki_wiki.page(institution_name)
+
+    if page.exists():
+        return page.text
+    else:
+        return "No information available on Wikipedia for this institution."
+
+# Step 5: Prompt template (IMPROVED for better summary)
+prompt_template = """
+Extract the following information from the given text:
+
+- Founder
+- Founded (year)
+- Current branches
+- Number of employees
+- A clear 4-line brief summary (STRICTLY 4 lines)
+
+Text: {text}
+
+Provide the information EXACTLY in this format:
+
+Founder: <founder>
+Founded: <founded>
+Branches: <branches>
+Employees: <employees>
+Summary:
+<line1>
+<line2>
+<line3>
+<line4>
+"""
+
+prompt = PromptTemplate.from_template(prompt_template)
+
+# Step 6: Input
+institution_name = input("Enter the name of the institution: ")
+
+# Step 7: Fetch Wikipedia data
+wiki_text = fetch_wikipedia_summary(institution_name)
+
+# Step 8: Setup Cohere (⚠️ Replace with your NEW API key)
+cohere_api_key = "lSA1elMmotQ82za3EvMWoxdEVV5O3XMrXsz4bQIR"
+llm = ChatCohere(cohere_api_key=cohere_api_key)
+
+# Step 9: Create chain
+chain = prompt | llm | StrOutputParser()
+
+# Step 10: Run the chain
+response = chain.invoke({"text": wiki_text})
+
+# Step 11: Improved parsing (handles multi-line summary)
+try:
+    lines = response.split("\n")
+    data = {}
+    current_key = None
+
+    for line in lines:
+        if ":" in line:
+            key, value = line.split(":", 1)
+            current_key = key.strip().lower()
+            data[current_key] = value.strip()
+        else:
+            if current_key:
+                data[current_key] += " " + line.strip()
+
+    details = InstitutionDetails(
+        founder=data.get("founder", ""),
+        founded=data.get("founded", ""),
+        branches=data.get("branches", ""),
+        employees=data.get("employees", ""),
+        summary=data.get("summary", "")
+    )
+
+    print("\nInstitution Details:")
+    print(f"Founder: {details.founder}")
+    print(f"Founded: {details.founded}")
+    print(f"Branches: {details.branches}")
+    print(f"Employees: {details.employees}")
+    print(f"Summary: {details.summary}")
+
+except Exception as e:
+    print("Error parsing response:", e)
+
+
+
+OUTPUT:
+
+1 Enter the name of the institution: Amazon
+
+Institution Details:
+Founder: Jeff Bezos
+Founded: 1994
+Branches: Over 75 fulfillment centers and 25 sortation centers in North America, and numerous international locations (exact number not specified in the text)
+Employees: Approximately 1,200,000 (as of 2021, not specified in the text) 
+Summary:  Amazon is an American multinational technology company focusing on e-commerce, cloud computing, digital streaming, and AI. Founded by Jeff Bezos in 1994, it's a global leader.
+
+2 Enter the name of the institution: Google
+
+Institution Details:
+Founder: Larry Page, Sergey Brin
+Founded: 1998
+Branches: Over 78 offices in more than 50 countries
+Employees: 132,121 (as of September 30, 2020) 
+Summary:  Google LLC is an American multinational technology company. It was founded in 1998 by Larry Page and Sergey Brin at Stanford University. The company specializes in internet-related services and products. Google is known for its search engine, online advertising, and cloud computing services 
